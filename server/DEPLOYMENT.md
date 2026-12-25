@@ -38,11 +38,34 @@ PM2 is launched at boot via the `pm2-root` systemd service (already enabled).
    cert, serves `dist/` statically, and reverse-proxies `/auth/` and `/api/`
    to `127.0.0.1:3002`. Reload with `nginx -s reload` after edits.
 
+3. **PENDING nginx additions** (2026-10-10 QA audit): HSTS header, `no-cache`
+   for `index.html` (Cloudflare edge was caching deploys up to 4h), and real
+   404s for unknown paths. Ready-to-merge blocks in `deploy/nginx-additions.conf`
+   at the repo root — apply to the vhost above and reload.
+
+## Shipped with the 2026-10-10 audit (inside this repo)
+
+- `public/robots.txt` + `public/sitemap.xml` — real files now served (fixes
+  crawlers reading the SPA shell as robots.txt).
+- CSP `<meta>` in `index.html` — allows self, Google Fonts, and the
+  Cloudflare Insights beacon (`static.cloudflareinsights.com`).
+- `GET /auth/me` answers anonymous/expired callers `200 {user: null}`
+  (was 401 — every first visit logged a console error).
+- Login rate limiting keyed by IP+email (20/15min) with a per-IP backstop
+  (100/15min) — shared-NAT users no longer lock each other out.
+
 ## Required secrets (gitignored `server/.env`)
 
 - `DATABASE_URL` — postgres connection to `tutor_lms`
 - `AUTH_BACKEND_URL` — the FastAPI backend (`http://127.0.0.1:8000/api/v1`)
 - `GEMINI_API_KEY` — **must be a valid, rotated key**. The old leaked key
+
+- `GEMINI_IMAGE_MODEL` *(optional)* — image model for lesson concept illustrations.
+  Defaults to `gemini-2.0-flash-preview-image-generation`; set to an `imagen-*`
+  model if that is what the key has access to. When unset/unsupported, lesson
+  generation simply omits images (the SVG diagram fallback still illustrates).
+- `IMAGE_STORE_DIR` *(optional)* — where generated illustrations are cached
+  (defaults to `server/images/`, served via `GET /api/images/:file`).
   (`AIzaSy…NO2U`) is now revoked/invalid and returns `API_KEY_INVALID`.
 
 ## Database migrations

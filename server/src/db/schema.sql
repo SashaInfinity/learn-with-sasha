@@ -83,3 +83,54 @@ CREATE INDEX IF NOT EXISTS idx_learn_chat_session ON learn_chat_history(session_
 
 COMMIT;
 
+
+-- ===========================================================================
+-- Gamification (points, levels, badges, streaks, missions, rewards)
+-- ===========================================================================
+
+-- Immutable XP ledger. UNIQUE(user_id, ref_key) makes every award idempotent:
+-- replaying an event (double-click, retry, refresh mid-award) collapses to a
+-- single row — the anti-duplicate / anti-farm guarantee.
+CREATE TABLE IF NOT EXISTS learn_xp_events (
+    id         SERIAL PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind       TEXT    NOT NULL
+               CHECK (kind IN ('lesson','quiz','game','streak','mission','reward')),
+    ref_key    TEXT    NOT NULL,
+    xp         INTEGER NOT NULL,
+    meta       JSONB   NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (user_id, ref_key)
+);
+CREATE INDEX IF NOT EXISTS idx_learn_xp_user_time ON learn_xp_events(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_learn_xp_time ON learn_xp_events(created_at DESC);
+
+-- One-time achievements; the PK prevents re-claiming a badge.
+CREATE TABLE IF NOT EXISTS learn_badges (
+    user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    badge_id  TEXT    NOT NULL,
+    earned_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, badge_id)
+);
+
+-- Unlocked cosmetic rewards (avatars, themes, celebration styles).
+CREATE TABLE IF NOT EXISTS learn_rewards (
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    reward_id   TEXT    NOT NULL,
+    unlocked_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, reward_id)
+);
+
+-- Rolling per-student gamification state. XP itself always derives from the
+-- ledger (SUM); this table holds only what cannot be derived cheaply.
+CREATE TABLE IF NOT EXISTS learn_progress (
+    user_id      INTEGER NOT NULL PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    coins        INTEGER NOT NULL DEFAULT 0,
+    streak_count INTEGER NOT NULL DEFAULT 0,
+    streak_last  DATE,
+    best_streak  INTEGER NOT NULL DEFAULT 0,
+    game_skill   JSONB   NOT NULL DEFAULT '{}'::jsonb,  -- gameId -> rating 0..3
+    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+COMMIT;

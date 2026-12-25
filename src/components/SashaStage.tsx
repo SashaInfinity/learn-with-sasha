@@ -3,7 +3,7 @@
  *
  * A thin wrapper: it owns the canvas, the rAF loop and the eased interpolation
  * between frames. All decisions (where she sits, how she moves, which camera
- * shot, when the entrance advances) come from the pure modules in src/stage/.
+ * shot) come from the pure modules in src/stage/.
  *
  * Mounted once in AppShell and never unmounted, so navigating between
  * Landing / Auth / Chat glides the same model between anchors.
@@ -21,10 +21,15 @@ import {
   anchorToWorld,
   worldPerPixel,
 } from '../stage/anchors';
-import { pose } from '../stage/poseDirector';
+import {
+  entranceOffsetY,
+  pose,
+  responsiveEntranceStartY,
+  SASHA_ENTRANCE_DURATION,
+  SASHA_HERO_FINAL_OFFSET,
+} from '../stage/poseDirector';
 import { SHOTS, shotFor, withDrift } from '../stage/cameraDirector';
-import { entranceState, hasSeenEntrance, markEntranceSeen } from '../stage/entrance';
-import type { AnchorFit, EntranceState, ModelMetrics, StageMode } from '../stage/types';
+import type { AnchorFit, ModelMetrics, StageMode } from '../stage/types';
 import { getVoiceAmplitude } from '../context/VoiceContext';
 import type { SashaMood } from '../context/VoiceContext';
 import SashaFallback from './SashaFallback';
@@ -57,18 +62,6 @@ export default function SashaStage({ mode, mood = 'idle' }: SashaStageProps) {
     moodRef.current = mood;
   }, [mood]);
 
-  // Entrance state is recomputed every frame inside the loop. The setter is
-  // retained so the once-per-session replay flag stays consistent, but no
-  // overlay consumes the published value now that the model lands in-scene.
-  const [, setEntrance] = useState<EntranceState>(() =>
-    entranceState({
-      elapsed: 0,
-      loadProgress: 0,
-      gateReleasedAt: null,
-      reducedMotion: prefersReducedMotion(),
-      skip: hasSeenEntrance(),
-    }),
-  );
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -88,26 +81,41 @@ export default function SashaStage({ mode, mood = 'idle' }: SashaStageProps) {
 
     let model: THREE.Object3D | null = null;
     let metrics = PLACEHOLDER_METRICS;
-    let gateReleasedAt: number | null = null;
-    let firstFrameDrawn = false;
-    const skip = hasSeenEntrance();
 
-    const clock = new THREE.Clock();
+    // Dedicated parent transform for the cinematic vertical entrance descent.
+    // Owned exclusively by the time-based entrance timeline so pose() / curPos
+    // never compete for the same transform.
+    const startY = reducedMotion
+      ? SASHA_HERO_FINAL_OFFSET.y
+      : responsiveEntranceStartY(window.innerWidth);
+    const entranceGroup = new THREE.Group();
+    entranceGroup.position.set(
+      SASHA_HERO_FINAL_OFFSET.x,
+      startY,
+      SASHA_HERO_FINAL_OFFSET.z,
+    );
+    stage.scene.add(entranceGroup);
+    let entranceElapsed = 0;
+    let entranceDone = reducedMotion;
+
+    // Frame timing via performance.now — THREE.Clock is deprecated in
+    // favor of THREE.Timer; this gives identical semantics (real elapsed
+    // time + clamped delta) without the deprecation warning.
+    const startedAt = performance.now();
+    let lastFrame = performance.now();
     let animId = 0;
     let disposed = false;
-    let progress = 0;
 
-    void loadSashaModel({
-      onProgress: (p) => {
-        progress = p;
-      },
-    })
+    void loadSashaModel()
       .then((loaded) => {
         if (disposed) return;
         model = loaded.object;
         metrics = loaded.metrics;
         setModelOpacity(model, 0);
-        stage.scene.add(model);
+        // Re-seed pose interpolation with true model metrics so there is no
+        // one-frame scale/position flash at the final destination.
+        seeded = false;
+        entranceGroup.add(model);
       })
       .catch((err) => {
         console.warn('SashaStage: model failed to load', err);
@@ -137,32 +145,12 @@ export default function SashaStage({ mode, mood = 'idle' }: SashaStageProps) {
     const camPos = new THREE.Vector3().copy(stage.camera.position);
     const camTarget = new THREE.Vector3(0, 0.6, 0);
 
-    // Coarse mirror of entrance state into React (the overlay only needs ~30fps).
-    let lastPublish = 0;
-
     function frame() {
       animId = requestAnimationFrame(frame);
-      const delta = Math.min(clock.getDelta(), 0.05);
-      const elapsed = clock.getElapsedTime();
-
-      // Gate: the model must be added AND one frame drawn before the entrance
-      // proceeds past burst.
-      if (gateReleasedAt === null && model && firstFrameDrawn) {
-        gateReleasedAt = elapsed;
-      }
-
-      const ent = entranceState({
-        elapsed,
-        loadProgress: progress,
-        gateReleasedAt,
-        reducedMotion,
-        skip,
-      });
-      if (elapsed - lastPublish > 0.033) {
-        lastPublish = elapsed;
-        setEntrance(ent);
-      }
-      if (ent.complete) markEntranceSeen();
+      const now = performance.now();
+      const delta = Math.min((now - lastFrame) / 1000, 0.05);
+      lastFrame = now;
+      const elapsed = (now - startedAt) / 1000;
 
       pointerX += (targetPointerX - pointerX) * 0.05;
       pointerY += (targetPointerY - pointerY) * 0.05;
@@ -195,20 +183,29 @@ export default function SashaStage({ mode, mood = 'idle' }: SashaStageProps) {
           anchor,
           amplitude: getVoiceAmplitude(),
           reducedMotion,
-          entranceScale: ent.modelScale,
-          entranceOpacity: ent.modelOpacity,
         },
         metrics,
       );
 
-      // Seed on the first pose so the model doesn't fly in from the origin.
+      // Seed on the first pose so the model doesn't fly in from the origin,
+      // and snap the camera to its first shot so there is no camera fly-in.
       if (!seeded) {
         curPos.set(target.position.x, target.position.y, target.position.z);
         curScale.setScalar(target.scale);
+        const firstShot = withDrift(
+          SHOTS[shotFor(currentMode, viewport.width)],
+          elapsed,
+          reducedMotion,
+        );
+        camPos.set(firstShot.position.x, firstShot.position.y, firstShot.position.z);
+        camTarget.set(firstShot.target.x, firstShot.target.y, firstShot.target.z);
         seeded = true;
       }
 
-      const easeK = Math.min(delta * 5, 1);
+      // Ease toward targets at a relaxed tempo (≈3/s): quick enough to feel
+      // responsive, slow enough that every motion — idle, moods, voice —
+      // reads smooth and natural rather than snappy.
+      const easeK = Math.min(delta * 3, 1);
       curPos.lerp(
         new THREE.Vector3(target.position.x, target.position.y, target.position.z),
         easeK,
@@ -220,25 +217,41 @@ export default function SashaStage({ mode, mood = 'idle' }: SashaStageProps) {
       curOpacity += (target.opacity - curOpacity) * easeK;
 
       if (model) {
+        if (!entranceDone) {
+          if (currentMode !== 'hero' || reducedMotion) {
+            entranceDone = true;
+            entranceGroup.position.set(
+              SASHA_HERO_FINAL_OFFSET.x,
+              SASHA_HERO_FINAL_OFFSET.y,
+              SASHA_HERO_FINAL_OFFSET.z,
+            );
+          } else {
+            entranceElapsed += delta;
+            entranceGroup.position.y = entranceOffsetY(
+              entranceElapsed,
+              SASHA_ENTRANCE_DURATION,
+              responsiveEntranceStartY(viewport.width),
+              SASHA_HERO_FINAL_OFFSET.y,
+            );
+            if (entranceElapsed >= SASHA_ENTRANCE_DURATION) {
+              entranceDone = true;
+              entranceGroup.position.set(
+                SASHA_HERO_FINAL_OFFSET.x,
+                SASHA_HERO_FINAL_OFFSET.y,
+                SASHA_HERO_FINAL_OFFSET.z,
+              );
+            }
+          }
+        }
         model.position.copy(curPos);
-        // The GLB descends from above as part of the landing entrance; offset
-        // the eased position by the timeline's descent height.
-        model.position.y += ent.descentY;
         model.scale.copy(curScale);
-        // Apply the landing tilt as an additive nose-down pitch.
-        model.rotation.set(curRotX + ent.tilt, curRotY, curRotZ);
+        model.rotation.set(curRotX, curRotY, curRotZ);
         setModelOpacity(model, curOpacity);
       }
 
       stage.setGroundOpacity(
-        (reducedMotion ? 0.05 : 0.05 + Math.sin(elapsed * 1.5) * 0.02) * curOpacity,
+        (reducedMotion ? 0.05 : 0.05 + Math.sin(elapsed * 1.0) * 0.02) * curOpacity,
       );
-
-      // --- landing effects ------------------------------------------------
-      // Glow/dust sit at the model's feet, which move with the eased pose.
-      const feetY = model ? curPos.y - 1.5 : -1.5;
-      stage.setEngineGlow(ent.engineGlow, feetY + ent.descentY);
-      stage.setDust(ent.dust, feetY);
 
       // --- camera ---------------------------------------------------------
       const shot = withDrift(
@@ -257,8 +270,40 @@ export default function SashaStage({ mode, mood = 'idle' }: SashaStageProps) {
       stage.camera.position.copy(camPos);
       stage.camera.lookAt(camTarget);
 
-      stage.renderer.render(stage.scene, stage.camera);
-      if (model) firstFrameDrawn = true;
+      // --- clip stage drawing to the anchor's rect ------------------------
+      // The canvas is a full-viewport overlay (fixed, z-index 2) so it paints
+      // above non-positioned app chrome — the toolbar, the message list, the
+      // composer. The model is FITTED to its dock, but the entrance descent,
+      // celebrate/pointer sweeps and the landing dust ring all extend past
+      // the dock box; on narrow screens the dock sits right below the
+      // composer, so that overshoot landed ON the message box. A scissor
+      // rect around the (padded) anchor makes it impossible for ANY stage
+      // pixel to render outside Sasha's own box. setScissor takes CSS
+      // pixels (the renderer scales by its pixel ratio), y flipped.
+      if (rect && anchor?.visible) {
+        const pad = Math.max(14, Math.min(rect.width, rect.height) * 0.16);
+        const scissorY = Math.max(0, viewport.height - (rect.top + rect.height) - pad);
+        // Keep the upper frustum unclipped while Sasha is at his above-classroom start offset
+        // (and below the 64px top navbar so he never overlaps navigation).
+        const navClearance = currentMode === 'hero' ? 68 : 0;
+        const scissorH =
+          !entranceDone && currentMode === 'hero' && !reducedMotion
+            ? Math.max(0, viewport.height - navClearance - scissorY)
+            : rect.height + pad * 2;
+        stage.renderer.setScissorTest(true);
+        stage.renderer.setScissor(
+          rect.left - pad,
+          scissorY,
+          rect.width + pad * 2,
+          scissorH,
+        );
+        stage.renderer.render(stage.scene, stage.camera);
+      } else {
+        // No anchor on screen: clear the overlay (autoClear is scoped to the
+        // scissor region, so stale pixels would otherwise persist forever).
+        stage.renderer.setScissorTest(false);
+        stage.renderer.clear();
+      }
     }
 
     // Pause the loop in background tabs — the old implementation ran forever.
@@ -266,7 +311,7 @@ export default function SashaStage({ mode, mood = 'idle' }: SashaStageProps) {
       if (document.hidden) {
         cancelAnimationFrame(animId);
       } else {
-        clock.getDelta(); // discard the gap so nothing jumps
+        lastFrame = performance.now(); // discard the gap so nothing jumps
         animId = requestAnimationFrame(frame);
       }
     };
@@ -285,6 +330,8 @@ export default function SashaStage({ mode, mood = 'idle' }: SashaStageProps) {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('orientationchange', onResize);
       document.removeEventListener('visibilitychange', onVisibility);
+      entranceGroup.clear();
+      stage.scene.remove(entranceGroup);
       stage.dispose();
     };
   }, []);

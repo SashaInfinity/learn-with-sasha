@@ -4,6 +4,7 @@
  */
 import { pool } from '../db/pool.js';
 import type { LessonContent, QuizQuestion } from './gemini.js';
+import { DEFAULT_SESSION_TITLE } from './titles.js';
 
 export type ChatKind = 'lesson' | 'solver' | 'chat';
 
@@ -33,7 +34,7 @@ export async function createSession(args: {
   title?: string;
 }): Promise<{ id: number; kind: ChatKind; title: string }> {
   const kind = args.kind ?? 'chat';
-  const title = args.title ?? 'New chat';
+  const title = args.title ?? DEFAULT_SESSION_TITLE;
   const { rows } = await pool.query(
     `INSERT INTO learn_sessions (user_id, kind, title)
      VALUES ($1, $2, $3)
@@ -79,6 +80,30 @@ export async function getSessionKind(
     [sessionId, userId],
   );
   return (rows[0]?.kind as ChatKind | undefined) ?? null;
+}
+
+/** The session's current title (null when the session doesn't exist). */
+export async function getSessionTitle(
+  userId: number,
+  sessionId: number,
+): Promise<string | null> {
+  const { rows } = await pool.query(
+    'SELECT title FROM learn_sessions WHERE id = $1 AND user_id = $2',
+    [sessionId, userId],
+  );
+  return (rows[0]?.title as string | undefined) ?? null;
+}
+
+/** Message count for a session (null when the session doesn't exist). */
+export async function countSessionMessages(
+  userId: number,
+  sessionId: number,
+): Promise<number | null> {
+  const { rows } = await pool.query(
+    'SELECT COUNT(*)::int AS n FROM learn_chat_history WHERE session_id = $1 AND user_id = $2',
+    [sessionId, userId],
+  );
+  return rows[0]?.n ?? null;
 }
 
 // --- chat history ---------------------------------------------------------
@@ -216,6 +241,19 @@ export async function listLessons(userId: number, limit = 50) {
     quiz: QuizQuestion[];
     createdAt: string;
   }>;
+}
+
+/** Persist a (newly generated) quiz onto an existing lesson row. */
+export async function updateLessonQuiz(
+  userId: number,
+  lessonId: number,
+  quiz: QuizQuestion[],
+): Promise<void> {
+  await pool.query(`UPDATE learn_lessons SET quiz = $3 WHERE id = $1 AND user_id = $2`, [
+    lessonId,
+    userId,
+    JSON.stringify(quiz),
+  ]);
 }
 
 export async function getLesson(userId: number, lessonId: number) {

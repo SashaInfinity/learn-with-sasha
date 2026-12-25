@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { AuthProvider } from './context/AuthContext';
 import { VoiceProvider } from './context/VoiceContext';
 import { ToastProvider } from './context/ToastContext';
+import { GamificationProvider } from './context/GamificationContext';
 import AppShell from './components/AppShell';
 import './index.css';
 
@@ -17,7 +18,9 @@ root.render(
     <ToastProvider>
       <AuthProvider>
         <VoiceProvider>
-          <AppShell />
+          <GamificationProvider>
+            <AppShell />
+          </GamificationProvider>
         </VoiceProvider>
       </AuthProvider>
     </ToastProvider>

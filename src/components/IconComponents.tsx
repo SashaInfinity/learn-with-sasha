@@ -175,3 +175,148 @@ export const EyeOffIcon = ({ className, ...props }: React.SVGProps<SVGSVGElement
     <path d="m2 2 20 20" />
   </svg>
 );
+
+/** Check — benefit lists, confirmation affordances. */
+export const CheckIcon = ({ className, ...props }: React.SVGProps<SVGSVGElement>) => (
+  <svg {...base(className, props)}>
+    <path d="m4.5 12.5 5 5 10-11" />
+  </svg>
+);
+
+/** Arrow right — CTA affordance. */
+export const ArrowRightIcon = ({
+  className,
+  ...props
+}: React.SVGProps<SVGSVGElement>) => (
+  <svg {...base(className, props)}>
+    <path d="M4 12h16m0 0-6-6m6 6-6 6" />
+  </svg>
+);
+
+/** Chat bubble — session kind 'chat'. */
+export const ChatBubbleIcon = ({
+  className,
+  ...props
+}: React.SVGProps<SVGSVGElement>) => (
+  <svg {...base(className, props)}>
+    <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" />
+  </svg>
+);
+
+/** Lightbulb — session kind 'lesson'. */
+export const LightbulbIcon = ({ className, ...props }: React.SVGProps<SVGSVGElement>) => (
+  <svg {...base(className, props)}>
+    <path d="M9 18h6" />
+    <path d="M10 22h4" />
+    <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
+  </svg>
+);
+
+/** Log-out — sign out affordance. */
+export const LogoutIcon = ({ className, ...props }: React.SVGProps<SVGSVGElement>) => (
+  <svg {...base(className, props)}>
+    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+    <path d="m16 17 5-5-5-5" />
+    <path d="M21 12H9" />
+  </svg>
+);
+
+/** Graduation cap — brand/tutor contexts. */
+export const GraduationCapIcon = ({
+  className,
+  ...props
+}: React.SVGProps<SVGSVGElement>) => (
+  <svg {...base(className, props)}>
+    <path d="M22 10 12 5 2 10l10 5 10-5Z" />
+    <path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5" />
+    <path d="M22 10v6" />
+  </svg>
+);
+
+/** Rotate-ccw — retry affordance. */
+export const RetryIcon = ({ className, ...props }: React.SVGProps<SVGSVGElement>) => (
+  <svg {...base(className, props)}>
+    <path d="M3 12a9 9 0 1 0 2.64-6.36L3 8" />
+    <path d="M3 3v5h5" />
+  </svg>
+);
+
+/** Pie chart — fraction/game contexts. */
+export const PieChartIcon = ({ className, ...props }: React.SVGProps<SVGSVGElement>) => (
+  <svg {...base(className, props)}>
+    <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
+    <path d="M22 12A10 10 0 0 0 12 2v10z" />
+  </svg>
+);
+
+/** Search — filter affordance. */
+export const SearchIcon = ({ className, ...props }: React.SVGProps<SVGSVGElement>) => (
+  <svg {...base(className, props)}>
+    <circle cx="11" cy="11" r="7" />
+    <path d="m21 21-4.3-4.3" />
+  </svg>
+);
+
+/** Lightning bolt — timed-challenge game. */
+export const BoltIcon = ({ className, ...props }: React.SVGProps<SVGSVGElement>) => (
+  <svg {...base(className, props)}>
+    <path d="M13 2 3 14h7l-1 8 11-13h-7l1-7z" />
+  </svg>
+);
+
+/** Equals sign — equation-matching game. */
+export const EqualsIcon = ({ className, ...props }: React.SVGProps<SVGSVGElement>) => (
+  <svg {...base(className, props)}>
+    <path d="M5 9h14" />
+    <path d="M5 15h14" />
+  </svg>
+);
+
+/** Square + triangle — geometry game. */
+export const ShapeIcon = ({ className, ...props }: React.SVGProps<SVGSVGElement>) => (
+  <svg {...base(className, props)}>
+    <rect x="3" y="12" width="9" height="9" rx="1" />
+    <path d="M13 3l8 9h-8z" />
+  </svg>
+);
+
+/** Trophy — leaderboard / progress contexts. */
+export const TrophyIcon = ({ className, ...props }: React.SVGProps<SVGSVGElement>) => (
+  <svg {...base(className, props)}>
+    <path d="M8 21h8" />
+    <path d="M12 17v4" />
+    <path d="M7 4h10v6a5 5 0 0 1-10 0z" />
+    <path d="M7 6H4a1 1 0 0 0-1 1c0 2.5 1.5 4 4 4.5" />
+    <path d="M17 6h3a1 1 0 0 1 1 1c0 2.5-1.5 4-4 4.5" />
+  </svg>
+);
+
+/** Medal — gamification profile pill. */
+export const MedalIcon = ({ className, ...props }: React.SVGProps<SVGSVGElement>) => (
+  <svg {...base(className, props)}>
+    <path d="M7.2 2h9.6l-2.4 6H9.6z" />
+    <circle cx="12" cy="15" r="5" />
+    <path d="M12 12.5l.7 1.5 1.6.2-1.2 1.1.3 1.6-1.4-.8-1.4.8.3-1.6-1.2-1.1 1.6-.2z" />
+  </svg>
+);
+
+export const ImageIcon = ({ className, ...props }: React.SVGProps<SVGSVGElement>) => (
+  <svg {...base(className, props)}>
+    <rect x="3" y="3" width="18" height="18" rx="2" />
+    <circle cx="8.5" cy="8.5" r="1.5" />
+    <path d="M21 15l-5-5L5 21" />
+  </svg>
+);
+
+export const DownloadIcon = ({ className, ...props }: React.SVGProps<SVGSVGElement>) => (
+  <svg {...base(className, props)}>
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
+  </svg>
+);
+
+export const RefreshIcon = ({ className, ...props }: React.SVGProps<SVGSVGElement>) => (
+  <svg {...base(className, props)}>
+    <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" />
+    <path d="M21 3v5h-5" />
+  </svg>
+);

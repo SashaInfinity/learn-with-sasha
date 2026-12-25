@@ -14,6 +14,7 @@ export default tseslint.config(
       'node_modules/**',
       'public/**', // static assets, incl. the vendored Draco decoder
       'server/**', // backend has its own lint config
+      '.proctor/**', // proctor tooling's Python venv vendors third-party JS
       '*.config.js',
       '*.config.ts',
     ],

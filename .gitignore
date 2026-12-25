@@ -28,3 +28,4 @@ server/piper/data/
 *.njsproj
 *.sln
 *.sw?
+server/images/

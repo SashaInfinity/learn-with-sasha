@@ -11,8 +11,6 @@ describe('stage types', () => {
       anchor: null,
       amplitude: 0,
       reducedMotion: false,
-      entranceScale: 1,
-      entranceOpacity: 1,
     };
     const pose: TargetPose = {
       position: { x: 0, y: 0, z: 0 },

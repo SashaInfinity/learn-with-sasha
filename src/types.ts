@@ -9,6 +9,8 @@ export interface Message {
   image?: string;
   /** Solver responses surface the final answer separately for emphasis. */
   finalAnswer?: string;
+  /** Marks a delivery-failure bubble so it can offer a Retry action. */
+  isError?: boolean;
 }
 
 export enum LearningState {
@@ -28,12 +30,22 @@ export interface QuizQuestion {
   question: string;
   options: string[];
   answer: number; // index of the correct answer
+  /** Why the correct option is correct — shown after quiz submission. */
+  explanation?: string;
+  /** 2–4 word label for the concept the question checks (results summary). */
+  concept?: string;
 }
 
 export interface LessonContent {
   overview: string;
   explanation: string;
+  /** The worked real-world example (Easy Example) with its Answer line. */
+  example?: string;
+  /** AI-generated educational illustration attached to the concept. */
+  illustration?: { url: string; alt: string; caption: string };
   visualIdea: string;
+  /** Short "must remember" recap at the end of the lesson. */
+  summary?: string;
   keyPoints: string[];
 }
 

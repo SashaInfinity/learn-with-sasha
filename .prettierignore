@@ -6,3 +6,4 @@ package-lock.json
 *.min.css
 .well-known
 public
+.proctor

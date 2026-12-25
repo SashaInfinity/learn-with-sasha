@@ -61,6 +61,19 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const amplitudeRef = useRef(voice.getAmplitude());
   const [mood, setMood] = useState<SashaMood>('idle');
 
+  // Browsers gate audio behind a user gesture. Warm the AudioContext up on
+  // the FIRST interaction so the first spoken reply doesn't also pay the
+  // context-creation + resume cost on top of synthesis.
+  useEffect(() => {
+    const warm = () => voice.warmUp();
+    window.addEventListener('pointerdown', warm, { once: true });
+    window.addEventListener('keydown', warm, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', warm);
+      window.removeEventListener('keydown', warm);
+    };
+  }, []);
+
   useEffect(() => {
     const unsub = voice.subscribe(() => {
       setIsSpeaking(voice.isSpeaking());

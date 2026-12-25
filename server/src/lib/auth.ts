@@ -21,7 +21,10 @@ export interface CurrentUser {
 }
 
 /** Cookie options for the auth token (httpOnly, Secure in prod, SameSite=lax). */
-export function cookieOptions() {
+export function cookieOptions(hostname?: string) {
+  const isLocalHost =
+    hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
+  const useProdCookie = config.isProd && !isLocalHost;
   const opts: {
     httpOnly: true;
     secure: boolean;
@@ -31,27 +34,49 @@ export function cookieOptions() {
     domain?: string;
   } = {
     httpOnly: true,
-    secure: config.isProd,
+    secure: useProdCookie,
     sameSite: 'lax',
     path: '/',
     maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days; refresh handled by FastAPI
   };
   // Only pin a domain in production (where frontend + API share a parent
-  // domain). In dev, omit it so the cookie takes the request host — otherwise
-  // hitting 127.0.0.1 with Domain=localhost gets the cookie rejected.
-  if (config.isProd && config.cookieDomain) {
+  // domain). On localhost/dev, omit it so the cookie takes the request host —
+  // otherwise hitting 127.0.0.1 or localhost with a prod domain gets rejected.
+  if (useProdCookie && config.cookieDomain) {
     opts.domain = config.cookieDomain;
   }
   return opts;
 }
 
-/** Forward login to the FastAPI backend. Returns the parsed TokenResponse. */
-export async function proxyLogin(email: string, password: string) {
-  const res = await fetch(`${config.authBackendUrl}/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
-  });
+/** Forward login to the FastAPI backend. Returns the parsed TokenResponse.
+ *
+ * `otpCode` carries the 6-digit TOTP code on the second attempt after the
+ * backend answered 401 "otp_required" (2FA-enrolled admin accounts). */
+export async function proxyLogin(
+  email: string,
+  password: string,
+  otpCode?: string,
+  clientIp?: string
+) {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  // The backend rate-limits logins per client IP. Without this header every
+  // site login shares the proxy's own IP — 5 wrong passwords from ANY user
+  // would lock out ALL users for an hour.
+  if (clientIp) headers['X-Forwarded-For'] = clientIp;
+  let res: globalThis.Response;
+  try {
+    res = await fetch(`${config.authBackendUrl}/auth/login`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(
+        otpCode ? { email, password, otp_code: otpCode } : { email, password }
+      ),
+    });
+  } catch {
+    const err = new Error('Auth backend unreachable') as Error & { status: number };
+    err.status = 502;
+    throw err;
+  }
   if (!res.ok) {
     const detail = await safeErrorDetail(res);
     const err = new Error(detail) as Error & { status: number };
@@ -98,7 +123,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   }
   const user = await fetchMe(token);
   if (!user) {
-    res.clearCookie(config.authCookieName, cookieOptions());
+    res.clearCookie(config.authCookieName, cookieOptions(req.hostname));
     res.status(401).json({ error: 'Session expired' });
     return;
   }

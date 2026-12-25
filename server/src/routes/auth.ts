@@ -5,16 +5,22 @@
  * me     -> resolve current user from the cookie
  * logout -> clear the cookie
  */
-import { Router } from 'express';
 import { z } from 'zod';
+import { asyncRouter } from '../lib/async-router.js';
 import { config } from '../lib/config.js';
 import { cookieOptions, proxyLogin, fetchMe, type CurrentUser } from '../lib/auth.js';
 
-export const authRouter = Router();
+export const authRouter = asyncRouter();
 
 const LoginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(1),
+  // 6-digit TOTP code, sent on the second attempt after the backend answers
+  // 401 "otp_required" for 2FA-enrolled admin accounts.
+  otp_code: z
+    .string()
+    .regex(/^\d{6}$/)
+    .optional(),
 });
 
 authRouter.post('/login', async (req, res) => {
@@ -26,7 +32,12 @@ authRouter.post('/login', async (req, res) => {
 
   let tokenResp;
   try {
-    tokenResp = await proxyLogin(parsed.data.email, parsed.data.password);
+    tokenResp = await proxyLogin(
+      parsed.data.email,
+      parsed.data.password,
+      parsed.data.otp_code,
+      req.ip
+    );
   } catch (err) {
     const status = (err as Error & { status?: number }).status ?? 500;
     res.status(status).json({ error: (err as Error).message });
@@ -48,26 +59,30 @@ authRouter.post('/login', async (req, res) => {
     return;
   }
 
-  res.cookie(config.authCookieName, tokenResp.access_token, cookieOptions());
+  res.cookie(config.authCookieName, tokenResp.access_token, cookieOptions(req.hostname));
   res.json({ user: me });
 });
 
 authRouter.get('/me', async (req, res) => {
   const token = req.cookies?.[config.authCookieName] as string | undefined;
+  // Anonymous visitor: answer 200 {user: null} instead of 401 — a 401 here
+  // makes the browser's network layer log a console error on every first
+  // visit, polluting devtools and error monitoring.
   if (!token) {
-    res.status(401).json({ error: 'Not authenticated' });
+    res.json({ user: null });
     return;
   }
   const user: CurrentUser | null = await fetchMe(token);
   if (!user) {
-    res.clearCookie(config.authCookieName, cookieOptions());
-    res.status(401).json({ error: 'Session expired' });
+    // Expired/invalid token: same quiet 200, and drop the dead cookie.
+    res.clearCookie(config.authCookieName, cookieOptions(req.hostname));
+    res.json({ user: null });
     return;
   }
   res.json({ user });
 });
 
-authRouter.post('/logout', (_req, res) => {
-  res.clearCookie(config.authCookieName, cookieOptions());
+authRouter.post('/logout', (req, res) => {
+  res.clearCookie(config.authCookieName, cookieOptions(req.hostname));
   res.json({ ok: true });
 });

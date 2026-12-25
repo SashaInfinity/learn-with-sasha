@@ -62,27 +62,33 @@ const Modal: React.FC<ModalProps> = ({ isOpen, onClose, children, title }) => {
 
   return (
     <div
-      className="fixed inset-0 bg-slate-900/60 z-50 flex justify-center items-center p-4"
+      className="fixed inset-0 bg-[color:var(--lws-ink-900)]/55 backdrop-filter backdrop-blur-sm z-50 flex justify-center items-center p-4"
+      style={{ animation: 'lwsFadeIn 0.18s ease' }}
       onClick={onClose}
+      role="presentation"
     >
       <div
         ref={panelRef}
         tabIndex={-1}
-        className="bg-white rounded-2xl shadow-2xl w-full max-w-lg border border-slate-200 outline-none"
+        className="lws-card-raised w-full max-w-lg outline-none"
+        style={{ animation: 'lwsModalIn 0.22s var(--lws-ease)' }}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
       >
-        <div className="flex justify-between items-center p-5 border-b border-slate-100">
+        <div className="flex justify-between items-center gap-4 p-5 border-b border-[color:var(--lws-line)]">
           {title && (
-            <h2 id={titleId} className="text-lg font-bold text-slate-900">
+            <h2
+              id={titleId}
+              className="text-lg font-extrabold tracking-tight text-[color:var(--lws-ink)]"
+            >
               {title}
             </h2>
           )}
           <button
             onClick={onClose}
-            className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors ml-auto"
+            className="w-9 h-9 flex items-center justify-center rounded-lg text-[color:var(--lws-muted)] hover:text-[color:var(--lws-ink)] hover:bg-[color:var(--lws-surface-muted)] transition-colors ml-auto"
             aria-label="Close modal"
           >
             <svg

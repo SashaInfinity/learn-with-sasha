@@ -27,7 +27,7 @@ export default function Spinner({ size = 'md', label, block = false }: SpinnerPr
   return (
     <div className="lws-spinner-block" role="status" aria-live="polite">
       {dot}
-      {label && <p className="lws-small lws-spinner-label">{label}</p>}
+      {label && <p className="lws-spinner-label">{label}</p>}
     </div>
   );
 }

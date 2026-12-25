@@ -1,5 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { pose, FALLBACK_ANCHOR } from '../poseDirector';
+import {
+  pose,
+  FALLBACK_ANCHOR,
+  SASHA_ENTRANCE_DURATION,
+  SASHA_ENTRANCE_PAUSE,
+  SASHA_ENTRANCE_START_OFFSET,
+  SASHA_HERO_FINAL_OFFSET,
+  entranceOffsetY,
+  responsiveEntranceStartY,
+} from '../poseDirector';
 import type { AnchorFit, ModelMetrics, PoseInput } from '../types';
 
 const metrics: ModelMetrics = {
@@ -23,8 +32,6 @@ function input(over: Partial<PoseInput> = {}): PoseInput {
     anchor,
     amplitude: 0,
     reducedMotion: false,
-    entranceScale: 1,
-    entranceOpacity: 1,
     ...over,
   };
 }
@@ -147,22 +154,48 @@ describe('pose — voice layer', () => {
   });
 });
 
-describe('pose — entrance layer', () => {
-  it('multiplies the scale by entranceScale', () => {
-    const full = pose(input({ entranceScale: 1, reducedMotion: true }), metrics).scale;
-    const half = pose(input({ entranceScale: 0.5, reducedMotion: true }), metrics).scale;
-    expect(half).toBeCloseTo(full * 0.5, 5);
-  });
-
-  it('multiplies opacity by entranceOpacity', () => {
-    expect(pose(input({ entranceOpacity: 0.25 }), metrics).opacity).toBeCloseTo(0.25, 5);
-  });
-
-  it('keeps the model centred on the anchor while scaling in', () => {
-    const p = pose(
-      input({ entranceScale: 0.35, elapsed: 0, reducedMotion: true }),
-      metrics,
-    );
+describe('pose — anchor centring', () => {
+  it('keeps the model centred on the anchor', () => {
+    const p = pose(input({ elapsed: 0, reducedMotion: true }), metrics);
     expect(p.position.x).toBeCloseTo(anchor.center.x - metrics.center.x * p.scale, 5);
+  });
+});
+
+describe('entranceOffsetY — 4-stage cinematic entrance', () => {
+  it('holds stationary during the 0.4s initial pause and settles monotonically without overshoot', () => {
+    expect(entranceOffsetY(0)).toBe(SASHA_ENTRANCE_START_OFFSET.y);
+    expect(entranceOffsetY(SASHA_ENTRANCE_PAUSE)).toBe(SASHA_ENTRANCE_START_OFFSET.y);
+
+    let prev = entranceOffsetY(0);
+    for (let t = 0.1; t <= SASHA_ENTRANCE_DURATION; t += 0.1) {
+      const curr = entranceOffsetY(t);
+      expect(curr).toBeLessThanOrEqual(prev);
+      expect(curr).toBeGreaterThanOrEqual(SASHA_HERO_FINAL_OFFSET.y);
+      prev = curr;
+    }
+
+    expect(entranceOffsetY(SASHA_ENTRANCE_DURATION)).toBe(SASHA_HERO_FINAL_OFFSET.y);
+    expect(entranceOffsetY(SASHA_ENTRANCE_DURATION + 5)).toBe(SASHA_HERO_FINAL_OFFSET.y);
+  });
+
+  it('decelerates smoothly from slow descent through final deceleration into settling', () => {
+    const stepDescent =
+      entranceOffsetY(SASHA_ENTRANCE_PAUSE + 1.0) -
+      entranceOffsetY(SASHA_ENTRANCE_PAUSE + 1.2);
+    const stepDecel =
+      entranceOffsetY(SASHA_ENTRANCE_DURATION - 0.7) -
+      entranceOffsetY(SASHA_ENTRANCE_DURATION - 0.5);
+    const stepSettle =
+      entranceOffsetY(SASHA_ENTRANCE_DURATION - 0.2) -
+      entranceOffsetY(SASHA_ENTRANCE_DURATION);
+    expect(stepDescent).toBeGreaterThan(stepDecel);
+    expect(stepDecel).toBeGreaterThan(stepSettle);
+    expect(stepSettle).toBeGreaterThan(0);
+  });
+
+  it('adapts entrance start height for mobile/tablet three-quarter framing', () => {
+    expect(responsiveEntranceStartY(1440)).toBe(SASHA_ENTRANCE_START_OFFSET.y);
+    expect(responsiveEntranceStartY(390)).toBeLessThan(SASHA_ENTRANCE_START_OFFSET.y);
+    expect(responsiveEntranceStartY(390)).toBeGreaterThan(SASHA_HERO_FINAL_OFFSET.y);
   });
 });

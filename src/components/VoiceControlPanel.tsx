@@ -40,7 +40,7 @@ export default function VoiceControlPanel() {
       <button
         type="button"
         onClick={() => setMuted(!muted)}
-        className="lws-voice-mute"
+        className="lws-voice-toggle"
         aria-pressed={!muted}
         title={muted ? 'Voice is off' : 'Voice is on'}
       >

@@ -12,6 +12,7 @@ import rateLimit from 'express-rate-limit';
 import { config } from './lib/config.js';
 import { authRouter } from './routes/auth.js';
 import { apiRouter } from './routes/api.js';
+import { gamificationRouter } from './routes/gamification.js';
 import { pool } from './db/pool.js';
 
 const app = express();
@@ -29,10 +30,26 @@ app.use(
 app.use(express.json({ limit: '15mb' })); // accommodate base64 image uploads
 app.use(cookieParser());
 
-// Stricter rate limit on auth to blunt brute-force attempts.
+// Stricter rate limit on auth to blunt brute-force attempts. Keyed by
+// IP + email: a per-IP-only bucket locks out everyone behind a shared
+// NAT/CGNAT address (schools, mobile carriers) after 20 combined attempts.
+// The per-IP limiter right after it stays as a distributed-guessing backstop.
 app.use(
   '/auth/login',
-  rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false }),
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    keyGenerator: (req) => {
+      const email = (req.body as { email?: string } | undefined)?.email;
+      return `${req.ip}:${String(email ?? '').toLowerCase()}`;
+    },
+    standardHeaders: true,
+    legacyHeaders: false,
+  }),
+);
+app.use(
+  '/auth/login',
+  rateLimit({ windowMs: 15 * 60 * 1000, max: 100, standardHeaders: true, legacyHeaders: false }),
 );
 // General API limit.
 app.use(
@@ -44,6 +61,22 @@ app.get('/health', (_req, res) => res.json({ ok: true }));
 
 app.use('/auth', authRouter);
 app.use('/api', apiRouter);
+app.use('/api/gamification', gamificationRouter);
+
+// Catch errors forwarded by asyncRouter() so Express 4 returns a clean 500
+// instead of crashing on an unhandled rejection.
+app.use(
+  (
+    err: unknown,
+    _req: express.Request,
+    res: express.Response,
+    _next: express.NextFunction,
+  ) => {
+    console.error('[learn-with-sasha] unhandled route error:', err);
+    if (res.headersSent) return;
+    res.status(500).json({ error: 'Internal server error' });
+  },
+);
 
 const server = app.listen(config.port, () => {
   console.log(`[learn-with-sasha] listening on :${config.port} (${config.nodeEnv})`);
